@@ -17,17 +17,17 @@ type AuthMode = "masuk" | "daftar";
 const DEMO_ACCOUNTS: Record<KategoriRole, { email: string; pass: string; label: string }> = {
   pelanggan: {
     email: "pelanggan@laundyku.id",
-    pass: "password123",
+    pass: "Pelanggan123",
     label: "Pelanggan",
   },
   petugas: {
     email: "frontoffice@laundyku.id",
-    pass: "password123",
+    pass: "Frontoffice123",
     label: "Petugas (Front Office)",
   },
   admin: {
     email: "admin1@laundyku.id",
-    pass: "password123",
+    pass: "Admin123",
     label: "Admin Utama",
   },
 };
