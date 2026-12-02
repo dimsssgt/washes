@@ -134,7 +134,7 @@ export default function PetaPilihLokasi({ nilai, onChange, onAlamatDitemukan }: 
   };
 
   return (
-    <div>
+    <div className="peta-pilih-lokasi">
       <div
         ref={containerRef}
         style={{

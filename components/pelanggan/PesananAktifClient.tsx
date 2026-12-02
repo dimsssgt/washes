@@ -266,6 +266,42 @@ export function ModalQRIS({
   onClose: () => void;
   onKonfirmasi: () => void;
 }) {
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let aktif = true;
+
+    fetch("/api/payments/qris", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kodePesanan: pesanan.kode, total: pesanan.total }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!aktif) return;
+        if (d.qrUrl) setQrUrl(d.qrUrl);
+        else setError("QRIS belum bisa dibuat. Coba lagi beberapa saat.");
+      })
+      .catch(() => {
+        if (aktif) setError("Gagal terhubung ke server pembayaran.");
+      });
+
+    return () => {
+      aktif = false;
+    };
+  }, [pesanan.kode, pesanan.total]);
+
+  function unduhQRIS() {
+    if (!qrUrl) return;
+    const a = document.createElement("a");
+    a.href = qrUrl;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.download = `QRIS-${pesanan.kode}.png`;
+    a.click();
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto"
@@ -295,14 +331,42 @@ export function ModalQRIS({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 8 }}>
-          <h2 style={{ fontFamily: "'Archivo Black', Impact, sans-serif", textTransform: "uppercase", fontSize: 22, color: "#1457D6", margin: 0 }}>Bayar via QRIS</h2>
-          <button onClick={onClose} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#FFD21F", color: "#0B2A6B", border: "none", borderRadius: 999, minHeight: 40, width: 44, cursor: "pointer", boxShadow: "inset 0 0 0 2px #0B2A6B" }}>✕</button>
+          <h2 style={{ fontFamily: "'Archivo Black', Impact, sans-serif", textTransform: "uppercase", fontSize: 22, color: "#1457D6", margin: 0 }}>
+            Bayar via QRIS
+          </h2>
+          <button
+            onClick={onClose}
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#FFD21F", color: "#0B2A6B", border: "none", borderRadius: 999, minHeight: 40, width: 44, cursor: "pointer", boxShadow: "inset 0 0 0 2px #0B2A6B" }}
+          >
+            ✕
+          </button>
         </div>
 
-        {/* Placeholder QRIS */}
-        <div style={{ width: 200, height: 200, margin: "16px auto", border: "2px dashed #0B2A6B", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 12 }}>
-          [KODE QRIS]<br />
-          <span style={{ fontSize: 11, color: "#4A5A80" }}>Tersedia saat backend aktif</span>
+        {/* Area QRIS */}
+        <div
+          style={{
+            width: 240,
+            height: 240,
+            margin: "16px auto",
+            border: "2px solid #0B2A6B",
+            borderRadius: 12,
+            background: "#fff",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif",
+            fontSize: 12,
+            padding: 8,
+          }}
+        >
+          {qrUrl ? (
+            <img src={qrUrl} alt={`QRIS ${pesanan.invoiceNo ?? pesanan.kode}`} width={220} height={220} />
+          ) : error ? (
+            <span style={{ color: "#D42A25" }}>{error}</span>
+          ) : (
+            <span>Memuat QRIS...</span>
+          )}
         </div>
 
         <div style={{ marginTop: 12 }}>
@@ -311,7 +375,10 @@ export function ModalQRIS({
             { label: "Total bayar", value: pesanan.total ? formatRupiah(pesanan.total) : "-" },
             { label: "Batas bayar", value: "24 jam setelah tagihan diterbitkan" },
           ].map((r) => (
-            <div key={r.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderBottom: "2px dashed #C9B98F", fontSize: 13 }}>
+            <div
+              key={r.label}
+              style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderBottom: "2px dashed #C9B98F", fontSize: 13 }}
+            >
               <span>{r.label}</span>
               <b style={{ textAlign: "right" }}>{r.value}</b>
             </div>
@@ -319,22 +386,14 @@ export function ModalQRIS({
         </div>
 
         <div style={{ background: "#FFD21F", border: "2px solid #0B2A6B", borderRadius: 12, padding: "12px 14px", marginTop: 14, fontSize: 12 }}>
-          Silakan scan kode QRIS di atas untuk melakukan pembayaran melalui aplikasi m-banking atau e-wallet pilihanmu.
+          Scan kode QRIS di atas lewat aplikasi m-banking atau e-wallet pilihanmu. Status akan diperbarui otomatis setelah pembayaran berhasil.
         </div>
 
         <div style={{ display: "flex", gap: 10, marginTop: 24 }}>
-          <Button
-            variant="ghost"
-            style={{ flex: 1 }}
-            onClick={() => alert("Mengunduh gambar QRIS...")}
-          >
+          <Button variant="ghost" style={{ flex: 1 }} onClick={unduhQRIS}>
             Unduh QRIS
           </Button>
-          <Button
-            variant="yellow"
-            style={{ flex: 1 }}
-            onClick={onClose}
-          >
+          <Button variant="yellow" style={{ flex: 1 }} onClick={onClose}>
             Tutup
           </Button>
         </div>

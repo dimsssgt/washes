@@ -58,6 +58,15 @@
   overflow-x: hidden;
 }
 
+/* Peta Leaflet memakai z-index 400–1000 untuk pane/control-nya.
+   Kunci semua layer itu di dalam stacking context peta agar tidak
+   menimpa topbar/sidebar (z-index 60/70) saat halaman di-scroll. */
+.peta-pilih-lokasi .leaflet-container {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+}
+
 /* Header baris judul di halaman-halaman pelanggan */
 .pelanggan-header-row {
   display: flex;
