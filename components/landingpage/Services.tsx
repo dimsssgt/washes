@@ -139,7 +139,7 @@ export default function Services() {
 
   const cardStyle = {
     top: "var(--card-top)",
-    height: `calc(100svh - var(--card-top) - ${CARD_BOTTOM}px)`,
+    height: `max(360px, calc(100svh - var(--card-top) - ${CARD_BOTTOM}px))`,
   } as CSSProperties;
 
   return (
@@ -155,9 +155,9 @@ export default function Services() {
           {/* Header: di mobile alur biasa, di desktop menempel dan posisinya diatur JS. */}
           <div
             ref={headerRef}
-            className="sticky top-[80px] min-[860px]:absolute min-[860px]:top-0 left-0 right-0 z-30 flex flex-col justify-center bg-brand px-4 py-4 text-center"
+            className="sticky top-[80px] min-[860px]:absolute min-[860px]:top-0 left-0 right-0 z-30 flex flex-col justify-center bg-brand px-4 py-3 md:py-4 text-center"
           >
-            <SectionTitle className="mb-2 text-[28px]! text-sun md:mb-3 md:text-[64px]!">
+            <SectionTitle className="mb-1.5 text-[28px]! text-sun md:mb-2 md:text-[clamp(36px,4.5vw,64px)]!">
               Cek layanan kami
             </SectionTitle>
             <p className="text-sm text-white md:text-base">
@@ -168,7 +168,7 @@ export default function Services() {
           {/* Spacer sama tinggi dengan header, diatur JS */}
           <div ref={spacerRef} aria-hidden="true" />
 
-          <div ref={stackRef} className="flex flex-col pt-4 min-[860px]:pt-8">
+          <div ref={stackRef} className="flex flex-col pt-4 min-[860px]:pt-6">
             {SERVICES.map((service, i) => (
               <div
                 key={service.title}
@@ -189,10 +189,10 @@ export default function Services() {
                     {i + 1}
                   </div>
 
-                  <div className="flex h-full flex-col gap-3 p-4 md:p-10 min-[860px]:flex-row min-[860px]:items-center min-[860px]:gap-8">
-                    {/* Gambar: mobile 60% tinggi kartu (di atas), desktop kotak (di kanan) */}
-                    <div className="order-1 flex min-h-0 w-full flex-[3] items-center justify-center min-[860px]:order-2 min-[860px]:w-1/2 min-[860px]:flex-none">
-                      <div className="relative h-full w-full overflow-hidden rounded-[20px] border-2 border-ink bg-paper min-[860px]:aspect-square min-[860px]:h-auto min-[860px]:max-w-[380px]">
+                  <div className="flex h-full flex-col gap-3 p-4 min-[860px]:flex-row min-[860px]:items-center min-[860px]:gap-8 min-[860px]:p-7 lg:p-10">
+                    {/* Gambar: mengikuti tinggi kartu di desktop agar tidak meluber pada layar pendek */}
+                    <div className="order-1 flex min-h-0 w-full flex-[3] items-center justify-center min-[860px]:order-2 min-[860px]:h-full min-[860px]:w-5/12 min-[860px]:flex-none">
+                      <div className="relative h-full w-full overflow-hidden rounded-[20px] border-2 border-ink bg-paper min-[860px]:aspect-square min-[860px]:h-full min-[860px]:w-auto min-[860px]:max-h-[380px] min-[860px]:max-w-full">
                         <Image
                           src={service.image}
                           alt={service.imageAlt}
@@ -206,16 +206,16 @@ export default function Services() {
                     {/* Teks: mobile 40% tinggi kartu (di bawah), desktop kiri */}
                     <div
                       data-text
-                      className="order-2 flex min-h-0 flex-[2] flex-col gap-2 overflow-hidden min-[860px]:order-1 min-[860px]:w-1/2 min-[860px]:flex-none min-[860px]:gap-5 min-[860px]:pr-6"
+                      className="order-2 flex min-h-0 flex-[2] flex-col justify-between gap-2 overflow-hidden min-[860px]:order-1 min-[860px]:h-full min-[860px]:max-h-[380px] min-[860px]:w-7/12 min-[860px]:flex-none min-[860px]:gap-3 min-[860px]:pr-4"
                     >
                       <div>
                         <span className="block font-mono text-xs font-bold uppercase text-brand">
                           {String(i + 1).padStart(2, "0")} / {String(SERVICES.length).padStart(2, "0")} · {service.tagline}
                         </span>
-                        <h3 className="mb-1 mt-2 font-display text-[28px] uppercase leading-[0.98] text-ink md:mb-3 md:text-[64px]">
+                        <h3 className="mb-1 mt-1.5 font-display text-[28px] uppercase leading-[0.98] text-ink md:mb-2 md:text-[clamp(34px,4.2vw,60px)]">
                           {service.title}
                         </h3>
-                        <p className="line-clamp-3 text-xs leading-snug text-ink md:line-clamp-none md:text-lg md:leading-relaxed">
+                        <p className="line-clamp-3 text-xs leading-snug text-ink md:line-clamp-3 md:text-base md:leading-relaxed lg:text-lg">
                           {service.lead}
                         </p>
                       </div>
@@ -224,7 +224,7 @@ export default function Services() {
                         <span className="font-mono text-xs uppercase text-muted">
                           {service.highlight.label}
                         </span>
-                        <span className="font-display text-xl uppercase text-brand">
+                        <span className="font-display text-lg uppercase text-brand md:text-xl">
                           {service.highlight.value}
                         </span>
                       </div>
@@ -233,7 +233,7 @@ export default function Services() {
                         {service.points.map((point) => (
                           <li
                             key={point}
-                            className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 py-0.5 text-[11px] font-bold text-ink md:gap-1.5 md:px-3 md:py-1 md:text-sm"
+                            className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 py-0.5 text-[11px] font-bold text-ink md:gap-1.5 md:px-3 md:py-1 md:text-xs lg:text-sm"
                           >
                             <span aria-hidden="true" className="text-brand">✓</span>
                             {point}
