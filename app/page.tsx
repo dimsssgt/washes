@@ -5,6 +5,7 @@ import Baju from "@/components/landingpage/Baju";
 import Marquee from "@/components/landingpage/Marquee";
 import Services from "@/components/landingpage/Services";
 import Marquee1 from "@/components/landingpage/Marquee1";
+import Promo from "@/components/landingpage/Promo";
 import Pricing from "@/components/landingpage/Pricing";
 import HowItWorks from "@/components/landingpage/HowItWorks";
 import StatusAndHours from "@/components/landingpage/StatusAndHours";
@@ -24,6 +25,7 @@ export default function Home() {
         <Marquee />
         <Services />
         <Marquee1 />
+        <Promo />
         <Pricing />
         <HowItWorks />
         <StatusAndHours />
