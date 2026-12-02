@@ -462,3 +462,12 @@ export async function ambilNamaSaya(): Promise<string> {
   }
   return data?.nama || "Pelanggan";
 }
+
+export async function batalkanPesanan(kode: string): Promise<{ ok: true } | { ok: false; pesan: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("batalkan_pesanan", { p_kode: kode });
+  if (error) {
+    return { ok: false, pesan: error.message };
+  }
+  return { ok: true };
+}

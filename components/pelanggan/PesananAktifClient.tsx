@@ -7,12 +7,15 @@ import { createClient } from "@/lib/supabase/client";
 
 // Tipe data pesanan aktif
 export type StatusPesanan =
+  | "masuk"
   | "menunggu_jemput"
+  | "silahkan_ke_lokasi"
   | "diterima"
   | "ditimbang"
   | "dicuci"
   | "disetrika"
   | "siap_diambil"
+  | "siap_diantar"
   | "selesai";
 
 export type StatusBayar = "belum_bayar" | "lunas";
@@ -31,23 +34,29 @@ export interface PesananAktif {
 }
 
 export const statusLabel: Record<StatusPesanan, string> = {
+  masuk: "Menunggu diterima petugas",
   menunggu_jemput: "Menunggu jemput",
+  silahkan_ke_lokasi: "Silakan datang ke outlet",
   diterima: "Pesanan diterima",
   ditimbang: "Sudah ditimbang",
   dicuci: "Sedang dicuci",
   disetrika: "Sedang disetrika",
-  siap_diambil: "Siap diantar/diambil",
+  siap_diambil: "Siap diambil",
+  siap_diantar: "Siap diantar",
   selesai: "Selesai",
 };
 
 export function StatusChip({ status }: { status: StatusPesanan }) {
   const styles: Record<StatusPesanan, { bg: string; color: string }> = {
+    masuk: { bg: "#FFD21F", color: "#0B2A6B" },
     menunggu_jemput: { bg: "#FFD21F", color: "#0B2A6B" },
+    silahkan_ke_lokasi: { bg: "#FFD21F", color: "#0B2A6B" },
     diterima: { bg: "#FFD21F", color: "#0B2A6B" },
     ditimbang: { bg: "#FFD21F", color: "#0B2A6B" },
     dicuci: { bg: "#1457D6", color: "#fff" },
     disetrika: { bg: "#1457D6", color: "#fff" },
     siap_diambil: { bg: "#12805C", color: "#fff" },
+    siap_diantar: { bg: "#12805C", color: "#fff" },
     selesai: { bg: "#12805C", color: "#fff" },
   };
   const s = styles[status];
@@ -96,6 +105,9 @@ export function BayarChip({ status }: { status: StatusBayar }) {
 export function formatRupiah(n: number) {
   return "Rp " + n.toLocaleString("id-ID");
 }
+
+// Status yang belum ditimbang petugas
+const SEBELUM_TIMBANG: StatusPesanan[] = ["masuk", "menunggu_jemput", "silahkan_ke_lokasi", "diterima"];
 
 // ─── Modal Detail Pesanan ──────────────────────────────────────────────────────
 function ModalDetailPesanan({
@@ -192,25 +204,7 @@ function ModalDetailPesanan({
               Tagihan / Invoice
             </h3>
             <div style={{ fontSize: 12, marginTop: 6 }}>{pesanan.invoiceNo} · {pesanan.estimasi}</div>
-            
-            {/* Info Alamat & Petugas */}
-            <div
-              style={{
-                background: "#F4F7FC",
-                border: "1.5px solid #C5D4F5",
-                borderRadius: 10,
-                padding: "8px 12px",
-                margin: "10px 0",
-                fontSize: 12,
-                color: "#0B2A6B",
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-              }}
-            >
-              <div>📍 <b>Alamat:</b> Jl. Mawar No. 12, Sukolilo, Surabaya</div>
-              <div>👤 <b>Petugas:</b> Gilang Pratama (Staff Operasional)</div>
-            </div>
+
             <div style={{ marginTop: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderBottom: "2px dashed #C9B98F", fontSize: 13 }}>
                 <span>{pesanan.layanan} · {pesanan.detail}</span>
@@ -229,7 +223,7 @@ function ModalDetailPesanan({
                 variant="yellow"
                 size="sm"
                 onClick={() => {
-                  const content = `====================================\nINVOICE RESMI - LAUNDYKU\n====================================\nInvoice     : ${pesanan.invoiceNo ?? "-"}\nPesanan     : ${pesanan.kode}\nAlamat      : Jl. Mawar No. 12, Sukolilo, Surabaya\nPetugas     : Gilang Pratama (Staff Operasional)\nLayanan     : ${pesanan.layanan} (${pesanan.detail})\nEstimasi    : ${pesanan.estimasi}\nStatus Bayar: ${pesanan.statusBayar === "lunas" ? "LUNAS" : "BELUM DIBAYAR"}\nTotal       : ${pesanan.total ? formatRupiah(pesanan.total) : "-"}\n====================================\nTerima kasih telah menggunakan Laundyku!`;
+                  const content = `====================================\nINVOICE RESMI - LAUNDYKU\n====================================\nInvoice     : ${pesanan.invoiceNo ?? "-"}\nPesanan     : ${pesanan.kode}\nLayanan     : ${pesanan.layanan} (${pesanan.detail})\nEstimasi    : ${pesanan.estimasi}\nStatus Bayar: ${pesanan.statusBayar === "lunas" ? "LUNAS" : "BELUM DIBAYAR"}\nTotal       : ${pesanan.total ? formatRupiah(pesanan.total) : "-"}\n====================================\nTerima kasih telah menggunakan Laundyku!`;
                   const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement("a");
@@ -492,59 +486,30 @@ function ModalKonfirmasiBayar({
   );
 }
 
-// ─── Komponen utama ────────────────────────────────────────────────────────────
-export const dummyPesanan: PesananAktif[] = [
-  {
-    kode: "LDY-20261028-014",
-    layanan: "Cuci Kiloan",
-    detail: "4 kg",
-    kecepatan: "Reguler 3 hari",
-    estimasi: "estimasi selesai 30 Okt",
-    status: "dicuci",
-    statusBayar: "belum_bayar",
-    total: 29000,
-    invoiceNo: "INV-20261028-014",
-    riwayatStatus: [
-      { label: "Menunggu jemput", waktu: "28 Okt, 09.00", selesai: true, aktif: false },
-      { label: "Pesanan diterima", waktu: "28 Okt, 09.10", selesai: true, aktif: false },
-      { label: "Cucian ditimbang · 4 kg", waktu: "28 Okt, 10.05", selesai: true, aktif: false },
-      { label: "Sedang dicuci", waktu: "28 Okt, 13.30", selesai: false, aktif: true },
-      { label: "Sedang disetrika", waktu: null, selesai: false, aktif: false },
-      { label: "Siap diantar/diambil", waktu: null, selesai: false, aktif: false },
-      { label: "Selesai", waktu: null, selesai: false, aktif: false },
-    ],
-  },
-  {
-    kode: "LDY-20261029-017",
-    layanan: "Cuci Linen",
-    detail: "2 pcs",
-    kecepatan: "Reguler 3 hari",
-    estimasi: "Jemput 30 Okt, 10.00",
-    status: "menunggu_jemput",
-    statusBayar: "belum_bayar",
-    total: null,
-    invoiceNo: null,
-    riwayatStatus: [
-      { label: "Menunggu jemput", waktu: "29 Okt, 14.00", selesai: false, aktif: true },
-      { label: "Pesanan diterima", waktu: null, selesai: false, aktif: false },
-      { label: "Cucian ditimbang", waktu: null, selesai: false, aktif: false },
-      { label: "Sedang dicuci", waktu: null, selesai: false, aktif: false },
-      { label: "Sedang disetrika", waktu: null, selesai: false, aktif: false },
-      { label: "Siap diantar/diambil", waktu: null, selesai: false, aktif: false },
-      { label: "Selesai", waktu: null, selesai: false, aktif: false },
-    ],
-  },
-];
-
 type ModalState =
   | { type: "none" }
   | { type: "detail"; pesanan: PesananAktif }
   | { type: "qris"; pesanan: PesananAktif }
   | { type: "konfirmasi_bayar"; pesanan: PesananAktif };
 
+// Pemetaan status database ke status tampilan. Status tak dikenal jatuh ke "diterima".
+const PETA_STATUS: Record<string, StatusPesanan> = {
+  masuk: "masuk",
+  menunggu_jemput: "menunggu_jemput",
+  silahkan_ke_lokasi: "silahkan_ke_lokasi",
+  diterima: "diterima",
+  ditimbang: "ditimbang",
+  dicuci: "dicuci",
+  disetrika: "disetrika",
+  siap_diambil: "siap_diambil",
+  siap_diantar: "siap_diantar",
+  selesai: "selesai",
+};
+
 export default function PesananAktifClient() {
   const [modal, setModal] = useState<ModalState>({ type: "none" });
-  const [pesananList, setPesananList] = useState<PesananAktif[]>(dummyPesanan);
+  const [pesananList, setPesananList] = useState<PesananAktif[]>([]);
+  const [memuat, setMemuat] = useState(true);
 
   useEffect(() => {
     async function fetchPesananAktif() {
@@ -554,7 +519,10 @@ export default function PesananAktifClient() {
           data: { user },
         } = await supabase.auth.getUser();
 
-        if (!user) return;
+        if (!user) {
+          setPesananList([]);
+          return;
+        }
 
         const { data, error } = await supabase
           .from("pesanan")
@@ -570,10 +538,10 @@ export default function PesananAktifClient() {
             transaksi (total, metode, dibayar_at)
           `)
           .eq("pelanggan_id", user.id)
-          .neq("status", "selesai")
+          .not("status", "in", "(selesai,dibatalkan,masuk)")
           .order("dibuat_at", { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           const mapped: PesananAktif[] = data.map((item: any) => {
             const layananNama =
               (Array.isArray(item.layanan) ? item.layanan[0]?.nama : item.layanan?.nama) ||
@@ -582,20 +550,20 @@ export default function PesananAktifClient() {
               (Array.isArray(item.waktu_cuci) ? item.waktu_cuci[0]?.nama : item.waktu_cuci?.nama) ||
               "Reguler 3 hari";
 
-            const berat = item.penimbangan?.[0]?.berat_kg;
-            const jumlahItem = item.penimbangan?.[0]?.jumlah_item;
+                        // Relasi satu-ke-satu bisa berupa objek atau array, tergantung dari Supabase
+            const tim = Array.isArray(item.penimbangan) ? item.penimbangan[0] : item.penimbangan;
+            const tra = Array.isArray(item.transaksi) ? item.transaksi[0] : item.transaksi;
+
+            const berat = tim?.berat_kg;
+            const jumlahItem = tim?.jumlah_item;
             const detailStr = berat ? `${berat} kg` : jumlahItem ? `${jumlahItem} pcs` : "-";
 
-            const hasBayar = item.transaksi && item.transaksi.length > 0;
-            const total = item.transaksi?.[0]?.total || item.penimbangan?.[0]?.subtotal || null;
+            const hasBayar = Boolean(tra);
+            const total = tra?.total || tim?.subtotal || null;
+            const st: StatusPesanan = PETA_STATUS[item.status] ?? "diterima";
 
-            let st: StatusPesanan = "menunggu_jemput";
-            if (item.status === "masuk" || item.status === "diterima") st = "diterima";
-            else if (item.status === "ditimbang") st = "ditimbang";
-            else if (item.status === "dicuci") st = "dicuci";
-            else if (item.status === "disetrika") st = "disetrika";
-            else if (item.status === "siap_diambil") st = "siap_diambil";
-
+            // Timeline memakai tahap setelah penimbangan. Siap diantar disetarakan dengan siap diambil.
+            const kunciTimeline = st === "siap_diantar" ? "siap_diambil" : st;
             const steps = [
               { key: "diterima", label: "Pesanan diterima" },
               { key: "ditimbang", label: "Cucian ditimbang" },
@@ -605,7 +573,7 @@ export default function PesananAktifClient() {
               { key: "selesai", label: "Selesai" },
             ];
 
-            const currentIndex = steps.findIndex((s) => s.key === st);
+            const currentIndex = steps.findIndex((s) => s.key === kunciTimeline);
 
             const riwayatStatus = [
               {
@@ -637,8 +605,14 @@ export default function PesananAktifClient() {
           });
 
           setPesananList(mapped);
+        } else {
+          setPesananList([]);
         }
-      } catch {}
+      } catch {
+        setPesananList([]);
+      } finally {
+        setMemuat(false);
+      }
     }
 
     fetchPesananAktif();
@@ -687,7 +661,9 @@ export default function PesananAktifClient() {
           Daftar pesanan aktif
         </h2>
 
-        {pesananList.length === 0 ? (
+        {memuat ? (
+          <p style={{ fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 13 }}>Memuat pesanan...</p>
+        ) : pesananList.length === 0 ? (
           <p style={{ fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 13 }}>Belum ada pesanan aktif.</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -730,7 +706,9 @@ export default function PesananAktifClient() {
                     <>
                       <b style={{ fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 13 }}>Harga belum tersedia</b>
                       <br />
-                      <span style={{ display: "inline-block", border: "2px solid #0B2A6B", borderRadius: 999, padding: "3px 12px", fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 12, fontWeight: 700, background: "#FFF4DE", marginTop: 4 }}>Menunggu penimbangan</span>
+                      <span style={{ display: "inline-block", border: "2px solid #0B2A6B", borderRadius: 999, padding: "3px 12px", fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif", fontSize: 12, fontWeight: 700, background: "#FFF4DE", marginTop: 4 }}>
+                        {SEBELUM_TIMBANG.includes(p.status) ? "Menunggu penimbangan" : "Sedang diproses"}
+                      </span>
                     </>
                   )}
                 </div>

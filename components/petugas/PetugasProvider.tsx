@@ -1,12 +1,19 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type { DataInputManual } from "./FormInputManual";
 import {
   keRiwayat,
   serahTerima,
   serahkanKePelanggan,
-  terimaDariPelanggan,
   verifikasiSelisih,
   type Bagian,
   type PesananAlur,
@@ -14,6 +21,7 @@ import {
 import type { RiwayatPenyerahan } from "@/lib/petugas/riwayat";
 import type { MetodeBayar } from "@/lib/petugas/pengerjaan";
 import type { HasilPenimbangan, PesananMasuk } from "@/lib/petugas/types";
+import { aksiTerimaMasuk, aksiTerimaPenimbangan } from "@/lib/petugas/aksi";
 
 interface Pengguna {
   nama: string;
@@ -26,7 +34,10 @@ interface Nilai {
   kerja: PesananAlur[];
   riwayatBaru: RiwayatPenyerahan[];
   tambahManual: (data: DataInputManual) => void;
+  /** Menimbang di outlet. Hasilnya datang dari server lewat revalidasi. */
   terimaPesanan: (p: PesananMasuk, h: HasilPenimbangan) => void;
+  /** Menerima pesanan baru tanpa penimbangan. Mengembalikan teks galat, atau null kalau berhasil. */
+  terimaMasuk: (kode: string) => Promise<string | null>;
   /** Mengembalikan teks galat, atau null kalau berhasil. */
   hitungSerahTerima: (kode: string, jumlahDihitung: number, catatan: string) => string | null;
   verifikasi: (kode: string, jejakId: string, catatan: string, jumlahAcuanBaru: number) => string | null;
@@ -49,9 +60,9 @@ function nomorTerbesar(kode: string[]): number {
 
 /**
  * Satu sumber data untuk seluruh halaman petugas.
- * `pengguna` berasal dari layout yang sudah memeriksa login dan peran di server,
- * jadi komponen di bawahnya tidak perlu memeriksa ulang.
- * Setiap fungsi di sini nantinya diganti dengan server action ke Supabase.
+ * `pengguna` berasal dari layout yang sudah memeriksa login dan peran di server.
+ * Fungsi timbang dan terima sudah tersambung ke server. Fungsi serah-terima,
+ * verifikasi, dan serah ke pelanggan masih lokal dan menunggu giliran berikutnya.
  */
 export function PetugasProvider({
   pengguna,
@@ -69,6 +80,15 @@ export function PetugasProvider({
   const [nomorTerakhir, setNomorTerakhir] = useState(() =>
     nomorTerbesar([...antrianAwal.map((p) => p.kode), ...kerjaAwal.map((p) => p.kode)]),
   );
+
+  // Setelah server action selesai, layout dibaca ulang. Data baru dari server harus masuk ke state.
+  useEffect(() => {
+    setAntrian(antrianAwal);
+  }, [antrianAwal]);
+
+  useEffect(() => {
+    setKerja(kerjaAwal);
+  }, [kerjaAwal]);
 
   const tambahManual = useCallback(
     (data: DataInputManual) => {
@@ -92,19 +112,24 @@ export function PetugasProvider({
     [nomorTerakhir],
   );
 
-  const terimaPesanan = useCallback(
-    (p: PesananMasuk, h: HasilPenimbangan) => {
-      // TODO (Supabase): simpan penimbangan dan jumlah acuan, status "diterima", dan jejak, dalam satu server action.
-      const baru = terimaDariPelanggan(p, h, {
-        petugas: pengguna.nama,
-        waktu: new Date().toISOString(),
-        id: idBaru(),
+  const terimaPesanan = useCallback((p: PesananMasuk, h: HasilPenimbangan) => {
+    void (async () => {
+      const hasil = await aksiTerimaPenimbangan({
+        kode: p.kode,
+        beratKg: h.beratKg,
+        jumlahItem: h.jumlahItem,
+        hargaSatuan: h.hargaSatuan,
+        subtotal: h.subtotal,
+        catatanKondisi: h.catatanKondisi,
       });
-      setAntrian((a) => a.filter((x) => x.kode !== p.kode));
-      setKerja((k) => [...k, baru]);
-    },
-    [pengguna.nama],
-  );
+      if (!hasil.ok) alert(hasil.pesan);
+    })();
+  }, []);
+
+  const terimaMasuk = useCallback(async (kode: string): Promise<string | null> => {
+    const hasil = await aksiTerimaMasuk(kode);
+    return hasil.ok ? null : hasil.pesan;
+  }, []);
 
   function terapkan(kode: string, hitung: (p: PesananAlur) => ReturnType<typeof serahTerima>): string | null {
     const p = kerja.find((x) => x.kode === kode);
@@ -122,6 +147,7 @@ export function PetugasProvider({
     riwayatBaru: kerja.map(keRiwayat).filter((r): r is RiwayatPenyerahan => r !== null),
     tambahManual,
     terimaPesanan,
+    terimaMasuk,
     // TODO (Supabase): tiga fungsi berikut menjadi server action yang menulis jejak dan memperbarui status.
     hitungSerahTerima: (kode, jumlahDihitung, catatan) =>
       terapkan(kode, (p) =>

@@ -2,21 +2,20 @@ import { createClient } from "@/lib/supabase/server";
 import type { Bagian, Jejak, PesananAlur } from "./alur";
 import type { Tahap } from "./pengerjaan";
 
-// Status yang menunggu diterima tiap bagian
+// Status yang menunggu tindakan tiap bagian (untuk antrian umum)
 const STATUS_UNTUK_BAGIAN: Record<Bagian, string[]> = {
   front_office: ["masuk"],
   pencuci: ["ditimbang"],
   penyetrika: ["dicuci"],
 };
 
-// Dari status sekarang, status berikutnya yang dicatat
-const TUJUAN_BERIKUTNYA: Record<string, string> = {
-  ditimbang: "dicuci",
-  dicuci: "disetrika",
-  disetrika: "siap_diambil",
-};
+// Pesanan yang sudah diterima front office dan menunggu penimbangan
+const STATUS_MENUNGGU_TIMBANG = ["menunggu_jemput", "silahkan_ke_lokasi", "diterima"];
 
-// Dari status sekarang, bagian yang berhak menerimanya
+// Status yang ditampilkan di tabel "Proses pengerjaan"
+const STATUS_AKTIF = ["ditimbang", "dicuci", "disetrika", "siap_diambil", "siap_diantar"];
+
+// Bagian yang berhak menerima pesanan dari status sekarang
 const BAGIAN_PENERIMA: Record<string, Bagian> = {
   ditimbang: "pencuci",
   dicuci: "penyetrika",
@@ -26,14 +25,24 @@ const BAGIAN_PENERIMA: Record<string, Bagian> = {
 // Nama status di database dipetakan ke nama tahap yang dipakai aplikasi
 const KE_TAHAP_APLIKASI: Record<string, string> = {
   masuk: "masuk",
+  menunggu_jemput: "masuk",
+  silahkan_ke_lokasi: "masuk",
+  diterima: "masuk",
   ditimbang: "ditimbang",
   dicuci: "dicuci",
   disetrika: "disetrika",
   siap_diambil: "siap",
+  siap_diantar: "siap",
   selesai: "selesai",
 };
 
-const STATUS_AKTIF = ["ditimbang", "dicuci", "disetrika", "siap_diambil"];
+/** Status berikutnya setelah sebuah bagian selesai mengerjakan pesanan. */
+function tujuanBerikutnya(status: string, antarJemput: boolean): string | null {
+  if (status === "ditimbang") return "dicuci";
+  if (status === "dicuci") return "disetrika";
+  if (status === "disetrika") return antarJemput ? "siap_diantar" : "siap_diambil";
+  return null;
+}
 
 export async function ambilAntrianBagian(bagian: Bagian) {
   const supabase = await createClient();
@@ -45,6 +54,50 @@ export async function ambilAntrianBagian(bagian: Bagian) {
 
   if (error || !data) return [];
   return data;
+}
+
+/** Pesanan yang sudah diterima dan siap ditimbang di outlet. */
+export async function ambilMenungguTimbang() {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("pesanan")
+    .select(
+      "kode, status, metode_serah, layanan:layanan_id(kode), waktu:waktu_cuci_id(nama), profil:pelanggan_id(nama)"
+    )
+    .in("status", STATUS_MENUNGGU_TIMBANG)
+    .order("dibuat_at", { ascending: true });
+
+  if (error || !data) return [];
+  return data;
+}
+
+/**
+ * Tombol "Terima" di antrian masuk. Tidak menimbang.
+ * Antar jemput -> menunggu_jemput. Drop mandiri -> silahkan_ke_lokasi.
+ */
+export async function terimaPesananMasuk(kode: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false as const, pesan: "Sesi habis." };
+
+  const { data: pesanan } = await supabase
+    .from("pesanan")
+    .select("id, status, metode_serah")
+    .eq("kode", kode)
+    .single();
+  if (!pesanan) return { ok: false as const, pesan: "Pesanan tidak ditemukan." };
+  if (pesanan.status !== "masuk") {
+    return { ok: false as const, pesan: "Pesanan ini sudah diterima sebelumnya." };
+  }
+
+  const ke = pesanan.metode_serah === "diantar" ? "menunggu_jemput" : "silahkan_ke_lokasi";
+
+  const { error } = await supabase.from("pesanan").update({ status: ke }).eq("id", pesanan.id);
+  if (error) return { ok: false as const, pesan: error.message };
+
+  return { ok: true as const, ke };
 }
 
 export async function catatSerahTerima(params: {
@@ -61,24 +114,24 @@ export async function catatSerahTerima(params: {
 
   const { data: pesanan } = await supabase
     .from("pesanan")
-    .select("id, status")
+    .select("id, status, metode_serah")
     .eq("kode", params.kode)
     .single();
   if (!pesanan) return { ok: false as const, pesan: "Pesanan tidak ditemukan." };
 
-  const ke = TUJUAN_BERIKUTNYA[pesanan.status];
+  const ke = tujuanBerikutnya(pesanan.status, pesanan.metode_serah === "diantar");
   if (!ke) return { ok: false as const, pesan: "Status ini tidak bisa diterima lagi." };
 
   if (BAGIAN_PENERIMA[pesanan.status] !== params.bagian) {
     return { ok: false as const, pesan: "Pesanan ini bukan giliran bagian Anda." };
   }
 
-  const { data: jumlahAcuan } = await supabase
+  const { data: penimbangan } = await supabase
     .from("penimbangan")
     .select("jumlah_item")
     .eq("pesanan_id", pesanan.id)
     .single();
-  const tercatat = jumlahAcuan?.jumlah_item ?? 0;
+  const tercatat = penimbangan?.jumlah_item ?? 0;
   const sesuai = params.jumlahDihitung === tercatat;
 
   if (!sesuai && params.catatan.trim() === "") {
@@ -183,8 +236,8 @@ export async function terimaPenimbangan(params: {
     .eq("kode", params.kode)
     .single();
   if (!pesanan) return { ok: false as const, pesan: "Pesanan tidak ditemukan." };
-  if (pesanan.status !== "masuk") {
-    return { ok: false as const, pesan: "Pesanan ini sudah diterima sebelumnya." };
+  if (!STATUS_MENUNGGU_TIMBANG.includes(pesanan.status)) {
+    return { ok: false as const, pesan: "Pesanan ini belum siap ditimbang atau sudah ditimbang." };
   }
 
   // 1. Catat penimbangan

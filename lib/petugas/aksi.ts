@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { catatSerahTerima, terimaPenimbangan } from "./pengerjaan-db";
+import { catatSerahTerima, terimaPenimbangan, terimaPesananMasuk } from "./pengerjaan-db";
 import type { Bagian } from "./alur";
 
 export async function aksiSerahTerima(params: {
@@ -17,6 +17,13 @@ export async function aksiSerahTerima(params: {
 
 export async function aksiTerimaPenimbangan(params: Parameters<typeof terimaPenimbangan>[0]) {
   const hasil = await terimaPenimbangan(params);
+  if (hasil.ok) revalidatePath("/petugas", "layout");
+  return hasil;
+}
+
+/** Tombol Terima di antrian masuk. Tidak menimbang. */
+export async function aksiTerimaMasuk(kode: string) {
+  const hasil = await terimaPesananMasuk(kode);
   if (hasil.ok) revalidatePath("/petugas", "layout");
   return hasil;
 }

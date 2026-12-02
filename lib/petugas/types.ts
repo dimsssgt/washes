@@ -16,6 +16,7 @@ export interface PesananMasuk {
   waktuCuci: WaktuCuci;
   jamJemput: string;
   catatan: string;
+  status?: "masuk" | "menunggu_jemput" | "silahkan_ke_lokasi";
 }
 
 /** Hasil penimbangan yang sudah lolos validasi. */

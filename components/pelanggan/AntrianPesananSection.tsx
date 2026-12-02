@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
+import { batalkanPesanan } from "@/lib/pelanggan/actions";
 
 interface AntrianItem {
   kode: string;
@@ -13,8 +14,13 @@ export default function AntrianPesananSection({ data }: { data: AntrianItem[] })
   const [antrian, setAntrian] = useState<AntrianItem[]>(data);
   const [batalTarget, setBatalTarget] = useState<AntrianItem | null>(null);
 
-  function handleBatal() {
+  async function handleBatal() {
     if (!batalTarget) return;
+    const hasil = await batalkanPesanan(batalTarget.kode);
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     setAntrian((prev) => prev.filter((item) => item.kode !== batalTarget.kode));
     setBatalTarget(null);
   }
@@ -101,7 +107,7 @@ export default function AntrianPesananSection({ data }: { data: AntrianItem[] })
                           whiteSpace: "nowrap",
                         }}
                       >
-                        Menunggu jemput
+                        Menunggu diterima petugas
                       </span>
                     </td>
                     <td style={{ padding: "12px 10px", borderBottom: "2px dashed #C9B98F" }}>
