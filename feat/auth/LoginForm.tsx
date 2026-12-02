@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 type LoginFieldErrors = Partial<Record<keyof LoginInput, string>>;
 type RegisterFieldErrors = Partial<Record<keyof RegisterInput, string>>;
 type KategoriRole = "pelanggan" | "petugas" | "admin";
+type PetugasRole = "frontoffice" | "pencuci" | "penyetrika";
 type AuthMode = "masuk" | "daftar";
 
 // Akun demo resmi yang valid dan terverifikasi di Supabase
@@ -29,6 +30,30 @@ const DEMO_ACCOUNTS: Record<KategoriRole, { email: string; pass: string; label: 
     email: "admin1@laundyku.id",
     pass: "Admin123",
     label: "Admin Utama",
+  },
+};
+
+const PETUGAS_DEMO_ACCOUNTS: Record<
+  PetugasRole,
+  { email: string; pass: string; shortLabel: string; label: string }
+> = {
+  frontoffice: {
+    email: "frontoffice@laundyku.id",
+    pass: "Frontoffice123",
+    shortLabel: "Front Office",
+    label: "Petugas (Front Office)",
+  },
+  pencuci: {
+    email: "pencuci1@laundyku.id",
+    pass: "Pencuci123",
+    shortLabel: "Pencuci",
+    label: "Petugas (Pencuci)",
+  },
+  penyetrika: {
+    email: "penyetrika1@laundyku.id",
+    pass: "Penyetrika123",
+    shortLabel: "Penyetrika",
+    label: "Petugas (Penyetrika)",
   },
 };
 
@@ -78,6 +103,7 @@ export default function LoginForm() {
 
   /* ─── State Mode Masuk (Auto-fill default Pelanggan) ─── */
   const [kategori, setKategori] = useState<KategoriRole>("pelanggan");
+  const [petugasSub, setPetugasSub] = useState<PetugasRole>("frontoffice");
   const [loginValues, setLoginValues] = useState<LoginInput>({
     identifier: DEMO_ACCOUNTS.pelanggan.email,
     password: DEMO_ACCOUNTS.pelanggan.pass,
@@ -108,14 +134,31 @@ export default function LoginForm() {
   /* ─── Auto-fill saat pilih Kategori Akun ─── */
   function handleKategoriChange(k: KategoriRole) {
     setKategori(k);
+    const akun = k === "petugas" ? PETUGAS_DEMO_ACCOUNTS[petugasSub] : DEMO_ACCOUNTS[k];
     setLoginValues((prev) => ({
       ...prev,
-      identifier: DEMO_ACCOUNTS[k].email,
-      password: DEMO_ACCOUNTS[k].pass,
+      identifier: akun.email,
+      password: akun.pass,
     }));
     setLoginErrors({});
     setLoginServerError("");
   }
+
+  /* ─── Auto-fill saat pilih Bagian Petugas ─── */
+  function handlePetugasSubChange(sub: PetugasRole) {
+    setPetugasSub(sub);
+    const akun = PETUGAS_DEMO_ACCOUNTS[sub];
+    setLoginValues((prev) => ({
+      ...prev,
+      identifier: akun.email,
+      password: akun.pass,
+    }));
+    setLoginErrors({});
+    setLoginServerError("");
+  }
+
+  const activeDemoAccount =
+    kategori === "petugas" ? PETUGAS_DEMO_ACCOUNTS[petugasSub] : DEMO_ACCOUNTS[kategori];
 
   /* ─── Handler Masuk ─── */
   function handleLoginChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -621,6 +664,49 @@ export default function LoginForm() {
             ))}
           </div>
 
+          {/* Sub-pilihan Bagian Petugas (Front Office / Pencuci / Penyetrika) */}
+          {kategori === "petugas" && (
+            <div style={{ marginTop: 10 }}>
+              <span
+                style={{
+                  display: "block",
+                  fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  color: "#4A5A80",
+                  marginBottom: 6,
+                }}
+              >
+                Pilih Bagian Petugas
+              </span>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                {(["frontoffice", "pencuci", "penyetrika"] as PetugasRole[]).map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => handlePetugasSubChange(sub)}
+                    style={{
+                      padding: "7px 6px",
+                      border: "2px solid #0B2A6B",
+                      borderRadius: 10,
+                      fontFamily: "var(--font-poppins), 'Poppins', Arial, sans-serif",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      background: petugasSub === sub ? "#1457D6" : "#fff",
+                      color: petugasSub === sub ? "#fff" : "#0B2A6B",
+                      boxShadow: petugasSub === sub ? "2px 2px 0 #0B2A6B" : "none",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    {PETUGAS_DEMO_ACCOUNTS[sub].shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Kotak Pemberitahuan Auto-fill */}
           <div
             style={{
@@ -640,7 +726,7 @@ export default function LoginForm() {
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span>✨</span>
               <span>
-                Auto-fill aktif: <strong>{DEMO_ACCOUNTS[kategori].label}</strong>
+                Auto-fill aktif: <strong>{activeDemoAccount.label}</strong>
               </span>
             </div>
             <button
@@ -681,13 +767,7 @@ export default function LoginForm() {
             name="identifier"
             value={loginValues.identifier}
             onChange={handleLoginChange}
-            placeholder={
-              kategori === "admin"
-                ? "admin1@laundyku.id"
-                : kategori === "petugas"
-                ? "frontoffice@laundyku.id"
-                : "pelanggan@laundyku.id"
-            }
+            placeholder={activeDemoAccount.email}
             autoComplete="username"
           />
         </Field>
