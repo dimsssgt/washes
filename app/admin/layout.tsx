@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { createClient } from "@/lib/supabase/server";
 import SidebarAdmin from "@/components/admin/SidebarAdmin";
-import { transaksiTiruan } from "@/lib/admin/data-tiruan";
+import { hitungTransaksi } from "@/lib/admin/data";
 import "./admin.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -33,9 +33,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     email: user.email ?? "",
   };
 
+  const jumlahTransaksi = await hitungTransaksi();
+
   return (
     <div className={`admin ${jakarta.variable}`}>
-      <SidebarAdmin jumlahTransaksi={transaksiTiruan.length} pengguna={pengguna} />
+      <SidebarAdmin jumlahTransaksi={jumlahTransaksi} pengguna={pengguna} />
       <main className="ad-main">{children}</main>
     </div>
   );

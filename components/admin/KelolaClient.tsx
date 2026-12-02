@@ -1,12 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Modal, { Konfirmasi } from "./Modal";
-import { FormHarga, FormLayanan, FormPengguna } from "./FormAdmin";
+import { FormHarga, FormLayanan, FormPengguna, LABEL_BAGIAN } from "./FormAdmin";
 import { Pill } from "./Grafik";
 import MenuAksi from "./MenuAksi";
 import { formatRupiah } from "@/lib/admin/rekap";
 import type { Harga, Layanan, Pengguna } from "@/lib/admin/types";
+import {
+  aksiNonaktifkanLayanan,
+  aksiNonaktifkanPengguna,
+  aksiSimpanHarga,
+  aksiSimpanLayanan,
+  aksiSimpanPengguna,
+} from "@/lib/admin/kelola-aksi";
 
 type Popup =
   | { jenis: "layanan"; data: Layanan | null }
@@ -23,43 +30,88 @@ interface KelolaClientProps {
   penggunaAwal: Pengguna[];
 }
 
-const idBaru = (awalan: string) => `${awalan}${Date.now()}`;
-
 export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: KelolaClientProps) {
   const [layanan, setLayanan] = useState(layananAwal);
   const [harga, setHarga] = useState(hargaAwal);
   const [pengguna, setPengguna] = useState(penggunaAwal);
   const [popup, setPopup] = useState<Popup | null>(null);
 
+  // Data baru dari server (setelah revalidasi) harus masuk ke state.
+  useEffect(() => {
+    setLayanan(layananAwal);
+  }, [layananAwal]);
+
+  useEffect(() => {
+    setHarga(hargaAwal);
+  }, [hargaAwal]);
+
+  useEffect(() => {
+    setPengguna(penggunaAwal);
+  }, [penggunaAwal]);
+
   const tutup = () => setPopup(null);
 
-  // TODO (Supabase): setiap fungsi di bawah ini menjadi insert/update/delete ke tabel terkait.
-  function simpanLayanan(data: Omit<Layanan, "id">, id?: string) {
-    setLayanan((ls) =>
-      id ? ls.map((l) => (l.id === id ? { ...l, ...data } : l)) : [...ls, { id: idBaru("L"), ...data }],
-    );
+  async function simpanLayanan(data: Omit<Layanan, "id">, id?: string) {
+    if (!id) {
+      alert("Menambah layanan baru belum didukung. Kode layanan dibatasi di database.");
+      return;
+    }
+    const hasil = await aksiSimpanLayanan(id, data);
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     tutup();
   }
 
-  function hapusLayanan(id: string) {
-    setLayanan((ls) => ls.filter((l) => l.id !== id));
+  async function hapusLayanan(id: string) {
+    const hasil = await aksiNonaktifkanLayanan(id);
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     tutup();
   }
 
-  function simpanHarga(id: string, reguler: number, oneDay: number | null, express: number | null, quick: number | null) {
-    setHarga((hs) => hs.map((h) => (h.id === id ? { ...h, reguler, oneDay, express, quick } : h)));
+  async function simpanHarga(
+    id: string,
+    reguler: number,
+    oneDay: number | null,
+    express: number | null,
+    quick: number | null,
+  ) {
+    const hasil = await aksiSimpanHarga(id, { reguler, oneDay, express, quick });
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     tutup();
   }
 
-  function simpanPengguna(data: Omit<Pengguna, "id">, id?: string) {
-    setPengguna((ps) =>
-      id ? ps.map((p) => (p.id === id ? { ...p, ...data } : p)) : [...ps, { id: idBaru("U"), ...data }],
-    );
+  async function simpanPengguna(data: Omit<Pengguna, "id">, id?: string) {
+    if (!id) {
+      alert("Menambah pengguna baru dilakukan lewat Supabase Auth, bukan dari halaman ini.");
+      return;
+    }
+    const hasil = await aksiSimpanPengguna(id, {
+      nama: data.nama,
+      peran: data.peran.toLowerCase() as "admin" | "petugas" | "pelanggan",
+      aktif: data.aktif,
+      bagian: data.bagian ?? null,
+    });
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     tutup();
   }
 
-  function hapusPengguna(id: string) {
-    setPengguna((ps) => ps.filter((p) => p.id !== id));
+  async function hapusPengguna(id: string) {
+    const hasil = await aksiNonaktifkanPengguna(id);
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
     tutup();
   }
 
@@ -179,7 +231,7 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
                         ...(h ? [{ label: "Ubah harga", ikon: "edit" as const, onKlik: () => setPopup({ jenis: "harga", data: h }) }] : []),
                         { label: "Lihat detail", ikon: "lihat" as const, onKlik: () => setPopup({ jenis: "lihatLayanan", data: l }) },
                         { label: "Edit layanan", ikon: "edit" as const, onKlik: () => setPopup({ jenis: "layanan", data: l }) },
-                        { label: "Hapus", ikon: "hapus" as const, bahaya: true, onKlik: () => setPopup({ jenis: "hapusLayanan", data: l }) },
+                        { label: "Nonaktifkan", ikon: "hapus" as const, bahaya: true, onKlik: () => setPopup({ jenis: "hapusLayanan", data: l }) },
                       ]}
                     />
                   </td>
@@ -223,7 +275,7 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
                   <td>{p.email}</td>
                   <td>
                     <span className={`ad-chip ${p.peran === "Admin" ? "b" : p.peran === "Petugas" ? "y" : ""}`}>
-                      {p.peran}
+                      {p.peran === "Petugas" && p.bagian ? `Petugas · ${LABEL_BAGIAN[p.bagian]}` : p.peran}
                     </span>
                   </td>
                   <td>
@@ -235,7 +287,7 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
                       items={[
                         { label: "Lihat detail", ikon: "lihat", onKlik: () => setPopup({ jenis: "lihatPengguna", data: p }) },
                         { label: "Edit pengguna", ikon: "edit", onKlik: () => setPopup({ jenis: "pengguna", data: p }) },
-                        { label: "Hapus", ikon: "hapus", bahaya: true, onKlik: () => setPopup({ jenis: "hapusPengguna", data: p }) },
+                        { label: "Nonaktifkan", ikon: "hapus", bahaya: true, onKlik: () => setPopup({ jenis: "hapusPengguna", data: p }) },
                       ]}
                     />
                   </td>
@@ -281,9 +333,9 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
 
       {popup?.jenis === "hapusLayanan" && (
         <Konfirmasi
-          judul="Hapus layanan?"
-          pesan={`Layanan "${popup.data.nama}" akan dihapus dari daftar.`}
-          label="Hapus"
+          judul="Nonaktifkan layanan?"
+          pesan={`Layanan "${popup.data.nama}" akan dinonaktifkan dan tidak tampil untuk pelanggan.`}
+          label="Nonaktifkan"
           onYa={() => hapusLayanan(popup.data.id)}
           onBatal={tutup}
         />
@@ -322,7 +374,9 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
                 className={`ad-chip ${popup.data.peran === "Admin" ? "b" : popup.data.peran === "Petugas" ? "y" : ""}`}
                 style={{ marginTop: 4 }}
               >
-                {popup.data.peran}
+                {popup.data.peran === "Petugas" && popup.data.bagian
+                  ? `Petugas · ${LABEL_BAGIAN[popup.data.bagian]}`
+                  : popup.data.peran}
               </span>
             </div>
             <div>
@@ -340,9 +394,9 @@ export default function KelolaClient({ layananAwal, hargaAwal, penggunaAwal }: K
 
       {popup?.jenis === "hapusPengguna" && (
         <Konfirmasi
-          judul="Hapus pengguna?"
-          pesan={`Akun ${popup.data.nama} akan dihapus permanen.`}
-          label="Hapus"
+          judul="Nonaktifkan pengguna?"
+          pesan={`Akun ${popup.data.nama} akan dinonaktifkan dan tidak bisa masuk.`}
+          label="Nonaktifkan"
           onYa={() => hapusPengguna(popup.data.id)}
           onBatal={tutup}
         />

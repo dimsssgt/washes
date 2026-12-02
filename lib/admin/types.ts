@@ -19,12 +19,15 @@ export interface Harga {
   quick: number | null;
 }
 
+export type BagianPetugas = "front_office" | "pencuci" | "penyetrika";
+
 export interface Pengguna {
   id: string;
   nama: string;
   email: string;
   peran: PeranPengguna;
   aktif: boolean;
+  bagian?: BagianPetugas | null;
 }
 
 /** `selesai` berformat "YYYY-MM-DDTHH:mm" (waktu lokal, tanpa zona). */

@@ -275,7 +275,10 @@ export function ModalQRIS({
       .then((d) => {
         if (!aktif) return;
         if (d.qrUrl) setQrUrl(d.qrUrl);
-        else setError("QRIS belum bisa dibuat. Coba lagi beberapa saat.");
+        else
+          setError(
+            typeof d.error === "string" ? d.error : "QRIS belum bisa dibuat. Coba lagi beberapa saat.",
+          );
       })
       .catch(() => {
         if (aktif) setError("Gagal terhubung ke server pembayaran.");

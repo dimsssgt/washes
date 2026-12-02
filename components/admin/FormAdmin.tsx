@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { Harga, Layanan, PeranPengguna, Pengguna } from "@/lib/admin/types";
+import type { BagianPetugas, Harga, Layanan, PeranPengguna, Pengguna } from "@/lib/admin/types";
 
 const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -173,21 +173,35 @@ interface FormPenggunaProps {
   onBatal: () => void;
 }
 
+export const LABEL_BAGIAN: Record<BagianPetugas, string> = {
+  front_office: "Front Office",
+  pencuci: "Pencuci",
+  penyetrika: "Penyetrika",
+};
+
 export function FormPengguna({ awal, onSimpan, onBatal }: FormPenggunaProps) {
   const [nama, setNama] = useState(awal?.nama ?? "");
   const [email, setEmail] = useState(awal?.email ?? "");
   const [peran, setPeran] = useState<PeranPengguna>(awal?.peran ?? "Pelanggan");
+  const [bagian, setBagian] = useState<BagianPetugas | "">(awal?.bagian ?? "");
   const [aktif, setAktif] = useState(awal?.aktif ?? true);
-  const [galat, setGalat] = useState<{ nama?: string; email?: string }>({});
+  const [galat, setGalat] = useState<{ nama?: string; email?: string; bagian?: string }>({});
 
   function kirim(e: FormEvent) {
     e.preventDefault();
     const g: typeof galat = {};
     if (!nama.trim()) g.nama = "Nama wajib diisi.";
     if (!POLA_EMAIL.test(email.trim())) g.email = "Format email tidak valid.";
+    if (peran === "Petugas" && !bagian) g.bagian = "Bagian wajib dipilih untuk petugas.";
     setGalat(g);
-    if (g.nama || g.email) return;
-    onSimpan({ nama: nama.trim(), email: email.trim(), peran, aktif });
+    if (g.nama || g.email || g.bagian) return;
+    onSimpan({
+      nama: nama.trim(),
+      email: email.trim(),
+      peran,
+      aktif,
+      bagian: peran === "Petugas" ? (bagian as BagianPetugas) : null,
+    });
   }
 
   return (
@@ -212,6 +226,26 @@ export function FormPengguna({ awal, onSimpan, onBatal }: FormPenggunaProps) {
         <option value="Petugas">Petugas</option>
         <option value="Pelanggan">Pelanggan</option>
       </select>
+
+      {peran === "Petugas" && (
+        <>
+          <label htmlFor="pengguna-bagian">Bagian</label>
+          <select
+            id="pengguna-bagian"
+            value={bagian}
+            onChange={(e) => setBagian(e.target.value as BagianPetugas | "")}
+            aria-invalid={!!galat.bagian}
+          >
+            <option value="">Pilih bagian</option>
+            {(Object.keys(LABEL_BAGIAN) as BagianPetugas[]).map((b) => (
+              <option key={b} value={b}>
+                {LABEL_BAGIAN[b]}
+              </option>
+            ))}
+          </select>
+          <Galat pesan={galat.bagian} />
+        </>
+      )}
 
       <label htmlFor="pengguna-status">Status</label>
       <select

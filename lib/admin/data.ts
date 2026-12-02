@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import type { ItemNota, MetodeBayar, PesananAktif, StatusPesanan, Transaksi } from "./types";
+import type { Harga, ItemNota, Layanan, MetodeBayar, PesananAktif, Pengguna, StatusPesanan, Transaksi } from "./types";
 
 const ZONA = "Asia/Jakarta";
 
@@ -106,4 +106,82 @@ export async function hitungTransaksi(): Promise<number> {
     .from("transaksi")
     .select("id", { count: "exact", head: true });
   return count ?? 0;
+}
+
+// ---------- Kelola ----------
+
+export async function ambilLayanan(): Promise<Layanan[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("layanan")
+    .select("id, nama, deskripsi, aktif")
+    .order("nama", { ascending: true });
+
+  if (error || !data) return [];
+  return data.map((l: any) => ({
+    id: l.id,
+    nama: l.nama,
+    deskripsi: l.deskripsi ?? "",
+    aktif: l.aktif,
+  }));
+}
+
+/** Harga kiloan per layanan. Satuan dan linen belum punya baris di sini. */
+export async function ambilHarga(): Promise<Harga[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("harga")
+    .select("harga, satuan, layanan:layanan_id(id, nama), waktu:waktu_cuci_id(durasi_jam)");
+
+  if (error || !data) return [];
+
+  const per = new Map<string, Harga>();
+  for (const r of data as any[]) {
+    const l = satu(r.layanan);
+    const w = satu(r.waktu);
+    if (!l || !w) continue;
+
+    const h =
+      per.get(l.id) ?? {
+        id: l.id,
+        layanan: l.nama,
+        satuan: r.satuan ?? "",
+        reguler: 0,
+        oneDay: null,
+        express: null,
+        quick: null,
+      };
+
+    if (w.durasi_jam === 72) h.reguler = r.harga;
+    if (w.durasi_jam === 24) h.oneDay = r.harga;
+    if (w.durasi_jam === 6) h.express = r.harga;
+    if (w.durasi_jam === 3) h.quick = r.harga;
+
+    per.set(l.id, h);
+  }
+  return Array.from(per.values());
+}
+
+const PERAN_TAMPIL: Record<string, Pengguna["peran"]> = {
+  admin: "Admin",
+  petugas: "Petugas",
+  pelanggan: "Pelanggan",
+};
+
+export async function ambilPengguna(): Promise<Pengguna[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, nama, email, peran, aktif, bagian")
+    .order("dibuat_at", { ascending: true });
+
+  if (error || !data) return [];
+  return data.map((p: any) => ({
+    id: p.id,
+    nama: p.nama ?? "-",
+    email: p.email ?? "",
+    peran: PERAN_TAMPIL[p.peran] ?? "Pelanggan",
+    aktif: p.aktif,
+    bagian: p.bagian ?? null,
+  }));
 }

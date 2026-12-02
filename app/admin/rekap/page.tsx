@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import RekapClient from "@/components/admin/RekapClient";
-import { pesananAktifTiruan, transaksiTiruan } from "@/lib/admin/data-tiruan";
+import { ambilPesananAktif, ambilTransaksi } from "@/lib/admin/data";
 
 export const metadata: Metadata = { title: "Rekap Pendapatan — Admin Laundyku" };
 
-export default function HalamanRekap() {
-  // TODO: ambil dari Supabase (agregasi bisa dilakukan di database).
-  return <RekapClient transaksi={transaksiTiruan} pesananAktif={pesananAktifTiruan} />;
+export default async function HalamanRekap() {
+  const [transaksi, pesananAktif] = await Promise.all([ambilTransaksi(), ambilPesananAktif()]);
+  return <RekapClient transaksi={transaksi} pesananAktif={pesananAktif} />;
 }

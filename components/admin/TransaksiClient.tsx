@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { aksiHapusTransaksi, aksiUbahMetodeBayar } from "@/lib/admin/aksi";
 import Modal, { Konfirmasi } from "./Modal";
 import { Donut, Pill } from "./Grafik";
 import MenuAksi from "./MenuAksi";
@@ -32,6 +33,10 @@ export default function TransaksiClient({ transaksiAwal }: { transaksiAwal: Tran
   const [lihat, setLihat] = useState<Transaksi | null>(null);
   const [edit, setEdit] = useState<Transaksi | null>(null);
   const [editPembayaran, setEditPembayaran] = useState("");
+    // Data baru dari server (setelah revalidasi) harus masuk ke daftar.
+  useEffect(() => {
+    setDaftar(transaksiAwal);
+  }, [transaksiAwal]);
 
   const [rentang, setRentang] = useState<Rentang>("semua");
   const [filterNama, setFilterNama] = useState("");
@@ -79,9 +84,14 @@ export default function TransaksiClient({ transaksiAwal }: { transaksiAwal: Tran
   const rataRata = perRentang.length ? Math.round(total / perRentang.length) : 0;
   const layanan = ringkasLayanan(perRentang);
 
-  function simpanEdit() {
+  async function simpanEdit() {
     if (!edit) return;
-    setDaftar((prev) => prev.map((t) => (t.kode === edit.kode ? { ...t, pembayaran: editPembayaran as any } : t)));
+    const hasil = await aksiUbahMetodeBayar(edit.kode, editPembayaran as "Tunai" | "QRIS");
+    if (!hasil.ok) {
+      alert(hasil.pesan);
+      return;
+    }
+    setDaftar((prev) => prev.map((t) => (t.kode === edit.kode ? { ...t, pembayaran: editPembayaran as "Tunai" | "QRIS" } : t)));
     setEdit(null);
   }
 
@@ -322,7 +332,6 @@ export default function TransaksiClient({ transaksiAwal }: { transaksiAwal: Tran
               <select id="edit-pembayaran" value={editPembayaran} onChange={(e) => setEditPembayaran(e.target.value)}>
                 <option value="Tunai">Tunai</option>
                 <option value="QRIS">QRIS</option>
-                <option value="Transfer Bank">Transfer Bank</option>
               </select>
             </div>
 
@@ -344,7 +353,12 @@ export default function TransaksiClient({ transaksiAwal }: { transaksiAwal: Tran
           judul="Hapus transaksi?"
           pesan={`Transaksi ${hapus.kode} milik ${hapus.pelanggan} akan dihapus dari daftar.`}
           label="Hapus"
-          onYa={() => {
+          onYa={async () => {
+            const hasil = await aksiHapusTransaksi(hapus.kode);
+            if (!hasil.ok) {
+              alert(hasil.pesan);
+              return;
+            }
             setDaftar((d) => d.filter((t) => t.kode !== hapus.kode));
             setHapus(null);
           }}
