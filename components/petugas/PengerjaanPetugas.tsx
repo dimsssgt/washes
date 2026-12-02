@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import HeaderHalaman from "./HeaderHalaman";
 import { usePetugas } from "./PetugasProvider";
 import PopupJejak from "./PopupJejak";
@@ -11,12 +12,14 @@ import TabelAntrianBagian from "./TabelAntrianBagian";
 import TabelPemantauan from "./TabelPemantauan";
 import TabelPenyerahan from "./TabelPenyerahan";
 import TabelVerifikasi from "./TabelVerifikasi";
+import { aksiSerahTerima } from "@/lib/petugas/aksi";
 import { LABEL_BAGIAN, PENERIMA_BERIKUTNYA, adaSelisihTerbuka, type Jejak, type PesananAlur } from "@/lib/petugas/alur";
 
 type Popup = "tutup" | "terima" | "verifikasi" | "serah" | "jejak";
 
 export default function PengerjaanPetugas() {
-  const { pengguna, kerja, hitungSerahTerima, verifikasi, serahkan } = usePetugas();
+  const { pengguna, kerja, verifikasi, serahkan } = usePetugas();
+  const router = useRouter();
   const [popup, setPopup] = useState<Popup>("tutup");
   const [kodeDipilih, setKodeDipilih] = useState<string | null>(null);
   const [jejakId, setJejakId] = useState<string | null>(null);
@@ -87,18 +90,25 @@ export default function PengerjaanPetugas() {
           bagian={bagian}
           onBatal={tutup}
           onKonfirmasi={(jumlah, catatan) => {
-            const galat = hitungSerahTerima(dipilih.kode, jumlah, catatan);
-            if (galat) return galat;
-            setPesan(
-              jumlah === dipilih.jumlahAcuan
-                ? `Pesanan ${dipilih.kode} diterima, jumlah sesuai.`
-                : `Pesanan ${dipilih.kode} diterima dengan selisih. Menunggu verifikasi Front Office.`,
-            );
-            tutup();
+            void aksiSerahTerima({
+              kode: dipilih.kode,
+              bagian,
+              jumlahDihitung: jumlah,
+              catatan,
+            }).then((hasil) => {
+              if (!hasil.ok) {
+                setPesan(hasil.pesan);
+                return;
+              }
+              setPesan(`Pesanan ${dipilih.kode} diterima. Status diperbarui.`);
+              tutup();
+              router.refresh();
+            });
             return null;
           }}
         />
       )}
+
       {popup === "verifikasi" && dipilih && jejakDipilih && (
         <PopupVerifikasiSelisih
           pesanan={dipilih}
@@ -113,6 +123,7 @@ export default function PengerjaanPetugas() {
           }}
         />
       )}
+
       {popup === "serah" && dipilih && (
         <PopupKonfirmasiPenyerahan
           pesanan={dipilih}
@@ -126,6 +137,7 @@ export default function PengerjaanPetugas() {
           }}
         />
       )}
+
       {popup === "jejak" && dipilih && <PopupJejak pesanan={dipilih} onTutup={tutup} />}
     </>
   );

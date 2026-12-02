@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import FormInputManual from "./FormInputManual";
 import HeaderHalaman from "./HeaderHalaman";
 import PopupKonfirmasiTerima from "./PopupKonfirmasiTerima";
@@ -9,6 +10,7 @@ import PopupRingkasanPenerimaan from "./PopupRingkasanPenerimaan";
 import PopupTerimaPesanan from "./PopupTerimaPesanan";
 import { usePetugas } from "./PetugasProvider";
 import TabelPesananMasuk from "./TabelPesananMasuk";
+import { aksiTerimaPenimbangan } from "@/lib/petugas/aksi";
 import { LABEL_BAGIAN, PENERIMA_BERIKUTNYA, adaSelisihTerbuka } from "@/lib/petugas/alur";
 import { hargaContoh } from "@/lib/petugas/data-tiruan";
 import type { DrafPenimbangan } from "@/lib/petugas/hitung";
@@ -24,11 +26,15 @@ function Kartu({ judul, nilai }: { judul: string; nilai: number }) {
 }
 
 export default function DashboardPetugas() {
-  const { pengguna, antrian, kerja, terimaPesanan, tambahManual } = usePetugas();
+  const { pengguna, antrian, kerja, tambahManual } = usePetugas();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
   const [terpilih, setTerpilih] = useState<PesananMasuk | null>(null);
   const [tahap, setTahap] = useState<TahapPopup>("tutup");
   const [draf, setDraf] = useState<DrafPenimbangan>({ berat: "", jumlah: "", harga: "", catatan: "" });
   const [hasil, setHasil] = useState<HasilPenimbangan | null>(null);
+  const [galat, setGalat] = useState<string | null>(null);
 
   const dalamProses = kerja.filter((p) => p.tahap === "ditimbang" || p.tahap === "dicuci" || p.tahap === "disetrika").length;
   const siapSerah = kerja.filter((p) => p.tahap === "siap").length;
@@ -40,6 +46,7 @@ export default function DashboardPetugas() {
     setTerpilih(p);
     setDraf({ berat: "", jumlah: "", harga: hargaContoh(p.layanan, p.waktuCuci).toLocaleString("id-ID"), catatan: "" });
     setHasil(null);
+    setGalat(null);
     setTahap("terima");
   }
 
@@ -47,12 +54,32 @@ export default function DashboardPetugas() {
     setTahap("tutup");
     setTerpilih(null);
     setHasil(null);
+    setGalat(null);
+    router.refresh();
   }
 
   function terimaSekarang() {
     if (!terpilih || !hasil) return;
-    terimaPesanan(terpilih, hasil);
-    setTahap("ringkasan");
+    const pesananSimpan = terpilih;
+    const hasilSimpan = hasil;
+    startTransition(async () => {
+      const res = await aksiTerimaPenimbangan({
+        kode: pesananSimpan.kode,
+        beratKg: hasilSimpan.beratKg,
+        jumlahItem: hasilSimpan.jumlahItem,
+        hargaSatuan: hasilSimpan.hargaSatuan,
+        subtotal: hasilSimpan.subtotal,
+        catatanKondisi: hasilSimpan.catatanKondisi,
+      });
+      if (!res.ok) {
+        setGalat(res.pesan);
+        setTahap("terima");
+        return;
+      }
+      setTerpilih(pesananSimpan);
+      setHasil(hasilSimpan);
+      setTahap("ringkasan");
+    });
   }
 
   return (
@@ -110,12 +137,25 @@ export default function DashboardPetugas() {
           }}
         />
       )}
-      {tahap === "konfirmasi" && terpilih && hasil && (
-        <PopupKonfirmasiTerima pesanan={terpilih} hasil={hasil} onYa={terimaSekarang} onKembali={() => setTahap("terima")} />
+
+      {tahap === "terima" && galat && (
+        <p role="alert" className="pt-galat" style={{ textAlign: "center" }}>{galat}</p>
       )}
+
+      {tahap === "konfirmasi" && terpilih && hasil && (
+        <PopupKonfirmasiTerima
+          pesanan={terpilih}
+          hasil={hasil}
+          onYa={terimaSekarang}
+          onKembali={() => setTahap("terima")}
+        />
+      )}
+
       {tahap === "ringkasan" && terpilih && hasil && (
         <PopupRingkasanPenerimaan pesanan={terpilih} hasil={hasil} onTutup={tutupSemua} />
       )}
+
+      {pending && <p className="pt-hint">Menyimpan...</p>}
     </>
   );
 }

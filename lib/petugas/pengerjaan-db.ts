@@ -9,6 +9,30 @@ const STATUS_UNTUK_BAGIAN: Record<Bagian, string[]> = {
   penyetrika: ["dicuci"],
 };
 
+// Dari status sekarang, status berikutnya yang dicatat
+const TUJUAN_BERIKUTNYA: Record<string, string> = {
+  ditimbang: "dicuci",
+  dicuci: "disetrika",
+  disetrika: "siap_diambil",
+};
+
+// Dari status sekarang, bagian yang berhak menerimanya
+const BAGIAN_PENERIMA: Record<string, Bagian> = {
+  ditimbang: "pencuci",
+  dicuci: "penyetrika",
+  disetrika: "front_office",
+};
+
+// Nama status di database dipetakan ke nama tahap yang dipakai aplikasi
+const KE_TAHAP_APLIKASI: Record<string, string> = {
+  masuk: "masuk",
+  ditimbang: "ditimbang",
+  dicuci: "dicuci",
+  disetrika: "disetrika",
+  siap_diambil: "siap",
+  selesai: "selesai",
+};
+
 const STATUS_AKTIF = ["ditimbang", "dicuci", "disetrika", "siap_diambil"];
 
 export async function ambilAntrianBagian(bagian: Bagian) {
@@ -42,7 +66,12 @@ export async function catatSerahTerima(params: {
     .single();
   if (!pesanan) return { ok: false as const, pesan: "Pesanan tidak ditemukan." };
 
-  const ke = pesanan.status === "ditimbang" ? "dicuci" : "disetrika";
+  const ke = TUJUAN_BERIKUTNYA[pesanan.status];
+  if (!ke) return { ok: false as const, pesan: "Status ini tidak bisa diterima lagi." };
+
+  if (BAGIAN_PENERIMA[pesanan.status] !== params.bagian) {
+    return { ok: false as const, pesan: "Pesanan ini bukan giliran bagian Anda." };
+  }
 
   const { data: jumlahAcuan } = await supabase
     .from("penimbangan")
@@ -102,7 +131,7 @@ export async function ambilPesananAktif(): Promise<PesananAlur[]> {
       bagian: s.bagian,
       petugas: s.petugas?.nama ?? "-",
       waktu: s.waktu,
-      ke: s.ke_status,
+      ke: KE_TAHAP_APLIKASI[s.ke_status] ?? s.ke_status,
       jumlahTercatat: s.jumlah_tercatat,
       jumlahDihitung: s.jumlah_dihitung,
       sesuai: s.jumlah_tercatat === s.jumlah_dihitung,
@@ -121,7 +150,7 @@ export async function ambilPesananAktif(): Promise<PesananAlur[]> {
       pelanggan: r.profil?.nama ?? "-",
       layanan: r.layanan?.kode ?? "kiloan",
       beratJumlah: tim.berat_kg ? `${tim.berat_kg} kg · ${jumlahAcuan} pcs` : `${jumlahAcuan} pcs`,
-      tahap: r.status as Tahap,
+      tahap: (KE_TAHAP_APLIKASI[r.status] ?? r.status) as Tahap,
       metodeSerah: r.metode_serah === "diantar" ? "Diantar" : "Ambil sendiri",
       total: tim.subtotal ?? 0,
       lunas: false,
@@ -132,4 +161,60 @@ export async function ambilPesananAktif(): Promise<PesananAlur[]> {
       jejak,
     } as unknown as PesananAlur;
   });
+}
+
+export async function terimaPenimbangan(params: {
+  kode: string;
+  beratKg: number | null;
+  jumlahItem: number;
+  hargaSatuan: number;
+  subtotal: number;
+  catatanKondisi: string;
+}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false as const, pesan: "Sesi habis." };
+
+  const { data: pesanan } = await supabase
+    .from("pesanan")
+    .select("id, status")
+    .eq("kode", params.kode)
+    .single();
+  if (!pesanan) return { ok: false as const, pesan: "Pesanan tidak ditemukan." };
+  if (pesanan.status !== "masuk") {
+    return { ok: false as const, pesan: "Pesanan ini sudah diterima sebelumnya." };
+  }
+
+  // 1. Catat penimbangan
+  const { error: e1 } = await supabase.from("penimbangan").insert({
+    pesanan_id: pesanan.id,
+    berat_kg: params.beratKg,
+    jumlah_item: params.jumlahItem,
+    harga_satuan: params.hargaSatuan,
+    subtotal: params.subtotal,
+    catatan_kondisi: params.catatanKondisi,
+    ditimbang_oleh: user.id,
+  });
+  if (e1) return { ok: false as const, pesan: e1.message };
+
+  // 2. Catat jejak penerimaan (diminta trigger sebelum status berubah)
+  const { error: e2 } = await supabase.from("serah_terima").insert({
+    pesanan_id: pesanan.id,
+    jenis: "penerimaan",
+    bagian: "front_office",
+    petugas_id: user.id,
+    ke_status: "ditimbang",
+    jumlah_tercatat: params.jumlahItem,
+    jumlah_dihitung: params.jumlahItem,
+    catatan: params.catatanKondisi,
+  });
+  if (e2) return { ok: false as const, pesan: e2.message };
+
+  // 3. Majukan status
+  const { error: e3 } = await supabase.from("pesanan").update({ status: "ditimbang" }).eq("id", pesanan.id);
+  if (e3) return { ok: false as const, pesan: e3.message };
+
+  return { ok: true as const };
 }
