@@ -39,7 +39,8 @@ export async function POST(req: Request) {
   // 3. order_id bisa berupa "LDY-008" atau "LDY-008-1796442166887"
   const m = String(order_id).match(/^(LDY-\d+)(?:-\d{10,})?$/);
   if (!m) {
-    return NextResponse.json({ error: "order_id tidak dikenali." }, { status: 400 });
+    // Notifikasi uji dari Midtrans memakai order_id di luar format pesanan kita.
+    return NextResponse.json({ ok: true, diabaikan: "order_id bukan pesanan" });
   }
   const kode = m[1];
 
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
     .eq("kode", kode)
     .maybeSingle();
   if (!pesanan) {
-    return NextResponse.json({ error: "Pesanan tidak ditemukan." }, { status: 404 });
+    return NextResponse.json({ ok: true, diabaikan: "pesanan tidak ditemukan" });
   }
 
   // 4. Notifikasi bisa datang lebih dari sekali, jadi cek dulu
